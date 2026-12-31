@@ -1,0 +1,216 @@
+{
+  "name": "Topic 3 - WF-05 Twilio Call Status - Secure v2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "topic3-twilio-status-v2",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "309886a9-075b-432f-8a04-dc086a4e2298",
+      "name": "Twilio Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        64,
+        400
+      ],
+      "notesInFlow": true,
+      "webhookId": "f6aced5b-cf18-4fb2-a93f-d4e6e49f8a2d",
+      "notes": "Publish workflow and copy its Production URL."
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $input.first().json;\nconst publicUrl = 'https://n8n.tayanasolutions.com/webhook/topic3-twilio-status-v2';\nconst deny = (status, reason) => [{json:{ready:false,status,reason,canonical:'rejected-request'}}];\nif (!publicUrl.startsWith('https://')) return deny(503,'Configure HTTPS production URL');\nconst headers = req.headers || {};\nconst sig = headers['x-twilio-signature'];\nif (typeof sig !== 'string' || !/^[A-Za-z0-9+/]{27}=$/.test(sig)) return deny(403,'Missing or invalid signature');\nif (!/^application\\/x-www-form-urlencoded(?:;|$)/i.test(String(headers['content-type']||''))) return deny(415,'Expected form data');\nif (Object.keys(req.query||{}).length) return deny(400,'Unexpected query parameters');\nconst b = req.body;\nif (!b || typeof b !== 'object' || Array.isArray(b)) return deny(400,'Invalid form');\nlet canonical = publicUrl;\nfor (const k of Object.keys(b).sort()) {\n  const values = Array.isArray(b[k]) ? b[k] : [b[k]];\n  if (values.some(v=>typeof v !== 'string')) return deny(400,'Invalid form field');\n  for (const v of [...new Set(values)].sort()) canonical += k+v;\n}\nreturn [{json:{ready:true,canonical,signature:sig,body:b,publicUrl}}];"
+      },
+      "id": "03e5c166-f78b-49da-a89d-cfbabd889080",
+      "name": "Prepare Signature Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA1",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "expectedSignature",
+        "encoding": "base64"
+      },
+      "id": "02bd16cb-0a9c-4d29-b86a-dbcb00bb1681",
+      "name": "Compute HMAC - Crypto Credential",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        624,
+        400
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "crypto": {
+          "id": "qvgd1CEOAEmNmMk4",
+          "name": "Twilio Webhook HMAC"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select Crypto credential with primary Twilio Auth Token in Hmac Secret. Never enter the token in a node parameter."
+    },
+    {
+      "parameters": {
+        "jsCode": "const prepared = $('Prepare Signature Input').first().json;\nconst computed = $input.first().json.expectedSignature;\nconst deny = (status,reason) => [{json:{verified:false,status,reason}}];\nif (!prepared.ready) return deny(prepared.status,prepared.reason);\nif (typeof computed !== 'string' || !/^[A-Za-z0-9+/]{27}=$/.test(computed)) return deny(503,'Signature verifier unavailable; configure Crypto credential');\nconst actual=prepared.signature;\n// Compare all characters of the fixed-size Base64 HMAC; do not return the digest.\nlet diff=0;\nfor(let i=0;i<28;i++) diff |= computed.charCodeAt(i)^actual.charCodeAt(i);\nif(diff!==0) return deny(403,'Invalid signature');\nreturn [{json:{verified:true,status:200,body:prepared.body,publicUrl:prepared.publicUrl}}];"
+      },
+      "id": "57f6ec22-e855-4b98-96a1-97ecb4164ac7",
+      "name": "Verify Twilio Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $input.first().json;\nif (!v.verified) return [{json:{status:v.status,response:v.reason,contentType:'text/plain'}}];\nconst b=v.body;\nif (!b.CallSid || !b.CallStatus) return [{json:{status:400,response:'Missing call fields',contentType:'text/plain'}}];\nreturn [{json:{status:200,contentType:'text/plain',response:'OK',CallSid:b.CallSid,CallStatus:b.CallStatus,SequenceNumber:b.SequenceNumber??null,Timestamp:b.Timestamp??new Date().toISOString(),From:b.From,To:b.To,CallDuration:b.CallDuration??null}}];"
+      },
+      "id": "06cf38c6-aa52-4f9e-b3db-fcea3a742702",
+      "name": "Process Verified Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.contentType }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "ec21181e-8215-4232-aa5a-ca11cfb33bfc",
+      "name": "Respond to Twilio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1472,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## WF-05 | Signed Twilio callback\n**Production POST:** https://n8n.tayanasolutions.com/webhook/topic3-twilio-status-v2\n1. Open Crypto node and select a **Crypto credential** with the current primary Twilio Auth Token in **Hmac Secret**.\n2. Confirm HMAC / SHA1 / Base64 and exact public URL in Prepare Signature Input (no query string).\n",
+        "height": 340,
+        "width": 820,
+        "color": 4
+      },
+      "id": "fb4a96c6-026c-413b-ba84-61963415eea9",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Security & configuration",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Verify before processing\nPrepare canonical URL + sorted form fields → Crypto → compare signature → event handler → HTTP response.\nValid callbacks record CallSid, CallStatus, SequenceNumber and available duration; reply HTTP 200.\n**Tests:** genuine signed request → 200; missing or invalid signature → 403; incomplete configuration → non-2xx (503 when verifier error is caught). Capture final node output + actual HTTP status; a green node alone is not proof. Live evidence required.",
+        "height": 340,
+        "width": 840,
+        "color": 5
+      },
+      "id": "0746e9c3-2fd8-4fca-9413-0f6acfb78001",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Validation & expected output",
+      "position": [
+        864,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Twilio Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Signature Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Signature Input": {
+      "main": [
+        [
+          {
+            "node": "Compute HMAC - Crypto Credential",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute HMAC - Crypto Credential": {
+      "main": [
+        [
+          {
+            "node": "Verify Twilio Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Twilio Signature": {
+      "main": [
+        [
+          {
+            "node": "Process Verified Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Verified Event": {
+      "main": [
+        [
+          {
+            "node": "Respond to Twilio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "9741efc3-6661-40c2-a3a7-e2b9a48a9ac1",
+  "meta": {
+    "instanceId": "a03c7678428ef19ededbf912f16f7d5798ec7b9ab4c17f2a2def6a9e791e7215"
+  },
+  "nodeGroups": [],
+  "id": "de62u8KTNjq0SZYW",
+  "tags": []
+}

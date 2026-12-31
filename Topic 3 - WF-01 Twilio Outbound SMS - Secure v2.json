@@ -1,0 +1,143 @@
+{
+  "name": "Topic 3 - WF-01 Twilio Outbound SMS - Secure v2",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "785a0d60-aae6-4cad-bb9a-b57b23d9237f",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        64,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const accountSid = 'ACd6bf372e94c396bd8e18492e17250e94';\nconst From = '+15005550006';\nconst To = '+918247073176';\n\nif (!/^AC[0-9a-f]{32}$/i.test(accountSid)) {\n  throw new Error('Enter your Twilio Account SID');\n}\n\nfor (const number of [From, To]) {\n  if (!/^\\+[1-9]\\d{6,14}$/.test(number)) {\n    throw new Error('Enter phone numbers in E.164 format');\n  }\n}\n\nconst Body = 'Topic 3 - Twilio SMS API validation successful';\n\nreturn [{ json: { accountSid, From, To, Body } }];"
+      },
+      "id": "901b7052-aeaf-4ea1-9256-7c80270ffa68",
+      "name": "Prepare SMS Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        336
+      ],
+      "notesInFlow": true,
+      "notes": "Replace SID, From and To."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.twilio.com/2010-04-01/Accounts/' + $json.accountSid + '/Messages.json' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "From",
+              "value": "={{ $json.From }}"
+            },
+            {
+              "name": "To",
+              "value": "={{ $json.To }}"
+            },
+            {
+              "name": "Body",
+              "value": "={{ $json.Body }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9fb5c32b-c54d-464c-b628-4f70d9353d29",
+      "name": "Send SMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        336
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "tT6lIxjme6GAVOBl",
+          "name": "Twilio REST API"
+        }
+      },
+      "notes": "Select your Twilio Basic Auth credential before executing."
+    },
+    {
+      "parameters": {
+        "content": "## WF-01 | Outbound SMS\nManual Trigger → Prepare Payload → Twilio REST API.\nUse an n8n HTTP Basic Auth credential (Account SID username; current primary Auth Token password). Set only SID and authorized From/To numbers in Prepare Payload. Never paste Auth Token into code. No outbound call or SMS until you click Execute.",
+        "height": 275,
+        "width": 630,
+        "color": 4
+      },
+      "id": "d756b5af-b42b-47d3-ad0a-76ae065e2069",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Setup & credentials",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Validation\nUse the trial-approved template name or a permitted message. Confirm MessageSid, queued/sent response and final delivered status in Twilio logs.\nCapture screenshots without credentials or full personal phone numbers.",
+        "height": 275,
+        "width": 580,
+        "color": 5
+      },
+      "id": "1b614c63-694c-4860-84ae-71639f6a432d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Test and evidence",
+      "position": [
+        656,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare SMS Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare SMS Payload": {
+      "main": [
+        [
+          {
+            "node": "Send SMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "eff47013-977e-4dc2-9ca1-603d6b97e882",
+  "meta": {
+    "instanceId": "a03c7678428ef19ededbf912f16f7d5798ec7b9ab4c17f2a2def6a9e791e7215"
+  },
+  "nodeGroups": [],
+  "id": "DBzCDIuH57sedwcf",
+  "tags": []
+}

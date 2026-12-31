@@ -1,0 +1,129 @@
+{
+  "name": "Topic 3 - WF-03 Twilio Outbound Voice - Secure v2",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "89979767-7d1d-468f-9b73-008b9ee28b4c",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        64,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const accountSid = 'ACd6bf372e94c396bd8e18492e17250e94';\nconst From = '+15005550006';\nconst To = '+918247073176';\n\nconst Url = 'https://n8n.tayanasolutions.com/webhook/topic3-twilio-ivr-v2';\n\nconst StatusCallback = 'https://n8n.tayanasolutions.com/webhook/topic3-twilio-status-v2';\n\nconst pairs = [\n  ['From', From],\n  ['To', To],\n  ['Url', Url],\n  ['Method', 'POST'],\n  ['StatusCallback', StatusCallback],\n  ['StatusCallbackMethod', 'POST'],\n  ['StatusCallbackEvent', 'initiated'],\n  ['StatusCallbackEvent', 'ringing'],\n  ['StatusCallbackEvent', 'answered'],\n  ['StatusCallbackEvent', 'completed']\n];\n\nconst formBody = pairs.map(\n  ([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)\n).join('&');\n\nreturn [{\n  json: {\n    accountSid,\n    From,\n    To,\n    Url,\n    StatusCallback,\n    formBody\n  }\n}];"
+      },
+      "id": "28ab085a-1a96-4bba-95af-3e8fa731fbc7",
+      "name": "Prepare Voice Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        336
+      ],
+      "notesInFlow": true,
+      "notes": "Replace SID, phone numbers, TwiML Bin URL and WF-05 production URL."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.twilio.com/2010-04-01/Accounts/' + $json.accountSid + '/Calls.json' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/x-www-form-urlencoded",
+        "body": "={{ $json.formBody }}",
+        "options": {}
+      },
+      "id": "0fb438e6-ce84-4760-939a-3222567bc1a8",
+      "name": "Create Voice Call",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        336
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "tT6lIxjme6GAVOBl",
+          "name": "Twilio REST API"
+        }
+      },
+      "notes": "Select your Twilio Basic Auth credential before executing."
+    },
+    {
+      "parameters": {
+        "content": "## WF-03 | Outbound voice\nManual Trigger → Prepare Payload → Twilio REST API.\nUse an n8n HTTP Basic Auth credential (Account SID username; current primary Auth Token password). Set only SID and authorized From/To numbers in Prepare Payload. Never paste Auth Token into code. No outbound call or SMS until you click Execute.",
+        "height": 275,
+        "width": 630,
+        "color": 4
+      },
+      "id": "721e42d3-2f29-4a01-aab2-f3e1cef59a24",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Setup & credentials",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Validation\nPublish WF-04 and WF-05 first. Call uses WF-04 as TwiML URL and WF-05 for progress events. Answer your verified phone and press 1 or 2. Confirm IVR branch and callback execution. Trial restrictions may require an upgraded account.\nCapture screenshots without credentials or full personal phone numbers.",
+        "height": 275,
+        "width": 580,
+        "color": 5
+      },
+      "id": "7412b41d-039a-41b0-b661-88f9fb4077cd",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Test and evidence",
+      "position": [
+        656,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Voice Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Voice Payload": {
+      "main": [
+        [
+          {
+            "node": "Create Voice Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "c1a324da-8fad-46ba-b827-ac9ba9012411",
+  "meta": {
+    "instanceId": "a03c7678428ef19ededbf912f16f7d5798ec7b9ab4c17f2a2def6a9e791e7215"
+  },
+  "nodeGroups": [],
+  "id": "aHd9Tajne1RxCtT0",
+  "tags": []
+}

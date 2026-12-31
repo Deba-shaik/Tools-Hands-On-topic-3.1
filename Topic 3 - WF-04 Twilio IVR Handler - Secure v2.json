@@ -1,0 +1,216 @@
+{
+  "name": "Topic 3 - WF-04 Twilio IVR Handler - Secure v2",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "topic3-twilio-ivr-v2",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "86ffc394-1ef4-4c43-80f0-6da736fbf6b0",
+      "name": "Twilio Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        64,
+        400
+      ],
+      "notesInFlow": true,
+      "webhookId": "13d48a2a-27d8-450e-992a-1a008cf829b3",
+      "notes": "Publish workflow and copy its Production URL."
+    },
+    {
+      "parameters": {
+        "jsCode": "const req = $input.first().json;\nconst publicUrl = 'https://n8n.tayanasolutions.com/webhook/topic3-twilio-ivr-v2';\nconst deny = (status, reason) => [{json:{ready:false,status,reason,canonical:'rejected-request'}}];\nif (!publicUrl.startsWith('https://')) return deny(503,'Configure HTTPS production URL');\nconst headers = req.headers || {};\nconst sig = headers['x-twilio-signature'];\nif (typeof sig !== 'string' || !/^[A-Za-z0-9+/]{27}=$/.test(sig)) return deny(403,'Missing or invalid signature');\nif (!/^application\\/x-www-form-urlencoded(?:;|$)/i.test(String(headers['content-type']||''))) return deny(415,'Expected form data');\nif (Object.keys(req.query||{}).length) return deny(400,'Unexpected query parameters');\nconst b = req.body;\nif (!b || typeof b !== 'object' || Array.isArray(b)) return deny(400,'Invalid form');\nlet canonical = publicUrl;\nfor (const k of Object.keys(b).sort()) {\n  const values = Array.isArray(b[k]) ? b[k] : [b[k]];\n  if (values.some(v=>typeof v !== 'string')) return deny(400,'Invalid form field');\n  for (const v of [...new Set(values)].sort()) canonical += k+v;\n}\nreturn [{json:{ready:true,canonical,signature:sig,body:b,publicUrl}}];"
+      },
+      "id": "6f17d54c-ad82-4e7c-9b8c-0f81db5f84e1",
+      "name": "Prepare Signature Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        352,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA1",
+        "value": "={{ $json.canonical }}",
+        "dataPropertyName": "expectedSignature",
+        "encoding": "base64"
+      },
+      "id": "d6942ad0-9e74-4322-b05c-4e411b79af77",
+      "name": "Compute HMAC - Crypto Credential",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        624,
+        400
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "crypto": {
+          "id": "qvgd1CEOAEmNmMk4",
+          "name": "Twilio Webhook HMAC"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Select Crypto credential with primary Twilio Auth Token in Hmac Secret. Never enter the token in a node parameter."
+    },
+    {
+      "parameters": {
+        "jsCode": "const prepared = $('Prepare Signature Input').first().json;\nconst computed = $input.first().json.expectedSignature;\nconst deny = (status,reason) => [{json:{verified:false,status,reason}}];\nif (!prepared.ready) return deny(prepared.status,prepared.reason);\nif (typeof computed !== 'string' || !/^[A-Za-z0-9+/]{27}=$/.test(computed)) return deny(503,'Signature verifier unavailable; configure Crypto credential');\nconst actual=prepared.signature;\n// Compare all characters of the fixed-size Base64 HMAC; do not return the digest.\nlet diff=0;\nfor(let i=0;i<28;i++) diff |= computed.charCodeAt(i)^actual.charCodeAt(i);\nif(diff!==0) return deny(403,'Invalid signature');\nreturn [{json:{verified:true,status:200,body:prepared.body,publicUrl:prepared.publicUrl}}];"
+      },
+      "id": "65d57ce8-b19c-46f4-910a-58a7f69831bf",
+      "name": "Verify Twilio Signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const v = $input.first().json;\nif (!v.verified) return [{json:{status:v.status,response:v.reason,contentType:'text/plain'}}];\nconst b=v.body;\nif (!b.CallSid) return [{json:{status:400,response:'Missing CallSid',contentType:'text/plain'}}];\nconst xml = '<?xml version=\"1.0\" encoding=\"UTF-8\"?>';\nlet route, response;\nconst Digits = typeof b.Digits==='string' ? b.Digits : '';\nif (!Object.prototype.hasOwnProperty.call(b,'Digits')) {\n  route='Menu';\n  const u=v.publicUrl.replace(/&/g,'&amp;').replace(/\"/g,'&quot;').replace(/</g,'&lt;');\n  response=xml+'<Response><Gather input=\"dtmf\" numDigits=\"1\" timeout=\"8\" action=\"'+u+'\" method=\"POST\"><Say>Welcome. Press 1 for sales. Press 2 for support.</Say></Gather><Say>No selection received. Goodbye.</Say><Hangup/></Response>';\n} else {\n  route=Digits==='1'?'Sales':Digits==='2'?'Support':'Invalid selection';\n  const say=Digits==='1'?'You selected sales. Thank you for calling.':Digits==='2'?'You selected support. Thank you for calling.':'Invalid selection. Please call again.';\n  response=xml+'<Response><Say>'+say+'</Say><Hangup/></Response>';\n}\nreturn [{json:{status:200,contentType:'application/xml',response,CallSid:b.CallSid,Digits,route}}];"
+      },
+      "id": "67d27343-ee03-47b8-8a8c-dafec3ad0ee0",
+      "name": "Process Verified Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.status }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "={{ $json.contentType }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "7704df43-75c6-4bce-91e8-4e4fb0d9076c",
+      "name": "Respond to Twilio",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1472,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## WF-04 | Signed Twilio callback\n**Production POST:** https://n8n.tayanasolutions.com/webhook/topic3-twilio-ivr-v2\n1. Open Crypto node and select a **Crypto credential** with the current primary Twilio Auth Token in **Hmac Secret**.\n2. Confirm HMAC / SHA1 / Base64 and exact public URL in Prepare Signature Input (no query string).\n",
+        "height": 340,
+        "width": 820,
+        "color": 4
+      },
+      "id": "8145093e-56eb-4357-8b03-476f931c12b0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Security & configuration",
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Verify before processing\nPrepare canonical URL + sorted form fields → Crypto → compare signature → event handler → HTTP response.\nInitial voice request returns a Gather menu. Digits 1 → Sales, 2 → Support; other digits → invalid. This demo announces the branch, not a transfer to a real agent.\n**Tests:** genuine signed request → 200; missing or invalid signature → 403; incomplete configuration → non-2xx (503 when verifier error is caught). Capture final node output + actual HTTP status; a green node alone is not proof. Live evidence required.",
+        "height": 340,
+        "width": 840,
+        "color": 5
+      },
+      "id": "3b82ae03-b2db-473e-8a3a-18fda2ffbc1c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "name": "Validation & expected output",
+      "position": [
+        864,
+        0
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Twilio Webhook": {
+      "main": [
+        [
+          {
+            "node": "Prepare Signature Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Signature Input": {
+      "main": [
+        [
+          {
+            "node": "Compute HMAC - Crypto Credential",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute HMAC - Crypto Credential": {
+      "main": [
+        [
+          {
+            "node": "Verify Twilio Signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Twilio Signature": {
+      "main": [
+        [
+          {
+            "node": "Process Verified Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Verified Event": {
+      "main": [
+        [
+          {
+            "node": "Respond to Twilio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "20e828e0-b010-4774-b59a-79493bb19bf7",
+  "meta": {
+    "instanceId": "a03c7678428ef19ededbf912f16f7d5798ec7b9ab4c17f2a2def6a9e791e7215"
+  },
+  "nodeGroups": [],
+  "id": "NA3bMcSVrTRw7kVs",
+  "tags": []
+}
